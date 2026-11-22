@@ -138,6 +138,8 @@
   @if (session('toast'))<div class="toast t-{{ session('toast')['tone'] }}">{{ icon(session('toast')['tone'] === 'red' ? 'alert' : 'check') }}{{ session('toast')['text'] }}</div>@endif
 </div>
 <script src="/js/app.js"></script>
+{{-- a conversation on the screen shows VSahha's answers as they arrive --}}
+<script src="/js/live-thread.js"></script>
 @stack('scripts')
 </body>
 </html>

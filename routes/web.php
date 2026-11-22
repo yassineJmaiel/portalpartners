@@ -37,6 +37,7 @@ Route::middleware(PortalSession::class)->group(function () {
     Route::get('/notifications', [S::class, 'notifications']);
     Route::post('/notifications/read', [S::class, 'notificationsRead']);
     Route::get('/live', [S::class, 'live']);
+    Route::get('/live/messages', [S::class, 'liveMessages']);
     Route::get('/search', [S::class, 'search']);
     Route::get('/icd10', [S::class, 'icd10']);
     Route::get('/files/{ref}', [S::class, 'file']);

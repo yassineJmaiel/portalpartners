@@ -64,6 +64,22 @@ class ShellController extends Controller
         return response()->json(['unread' => $ctx->unread(), 'latest' => (int) $latest, 'title' => $row ? Lang::say($row->title) : null, 'link' => $row->link ?? null, 'up' => Crm::reachable(), 'synced' => Crm::lastOk()]);
     }
 
+    /* GET /live/messages — a fingerprint of the conversations with VSahha, read from the portal's own
+       database only: the CRM's message events (they arrive by webhook as soon as VSahha writes) and the
+       messages this organisation sent. public/js/live-thread.js asks every few seconds while a conversation
+       is on the screen and redraws it when the fingerprint changes. The 30-second bucket redraws it anyway
+       now and then, in case a webhook was lost. */
+    public function liveMessages()
+    {
+        $ctx = me();
+        $in = DB::table('webhook_inbox')->whereIn('provider_id', $ctx->scope)
+            ->where(fn ($q) => $q->where('type', 'like', 'message.%')->orWhere('type', 'like', '%.info.requested'))
+            ->selectRaw('count(*) as c, max(received_at) as u')->first();
+        $sent = DB::table('audit')->where('org_id', $ctx->user->org_id)->where('action', 'message.sent')->max('id');
+
+        return response()->json(['sig' => md5(json_encode([$in->c ?? 0, $in->u ?? null, $sent, intdiv(now()->getTimestamp(), 30)]))])->header('Cache-Control', 'no-store');
+    }
+
     /** the palette: the provider's own claims, pre-auths and payments; a card number goes straight to an eligibility check */
     public function search(Request $r)
     {

@@ -5,7 +5,8 @@
 <x-page-head icon="chat" :title="t('Messages')" :sub="t('Write to VSahha\'s provider desk, claims team and medical team.')" />
 <div class="grid-side" style="grid-template-columns:360px minmax(0,1fr)">
   <x-card :title="t('Conversations')" :pad="false">
-    <div class="list">
+    {{-- the conversations, redrawn in place when VSahha answers (public/js/live-thread.js) --}}
+    <div class="list" data-live-threads>
       <a class="li" style="grid-template-columns:auto minmax(0,1fr)" href="/messages?t=new"><span class="tile t-teal" style="width:32px;height:32px;border-radius:9px">{{ icon('plus', 16) }}</span><div class="id">{{ t('New message to VSahha') }}</div></a>
       @foreach ($threads as $th)
         <a class="li" style="grid-template-columns:minmax(0,1fr) auto;{{ $sel === $th['key'] ? 'background:var(--mint)' : '' }}" href="/messages?t={{ urlencode($th['key']) }}">

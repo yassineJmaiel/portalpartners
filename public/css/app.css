@@ -362,6 +362,11 @@ html[dir="rtl"] .qa:hover .go{translate:-4px 0}
 .money-strip b{display:block;font-size:18px;margin-top:2px}
 .money-strip .hl{background:var(--mint);border-color:var(--mint2)}
 .msgs{display:flex;flex-direction:column;gap:10px}
+/* the messages themselves, redrawn in place (live-thread.js); an answer that just arrived glows once */
+.msgs-list{display:flex;flex-direction:column;gap:10px}
+.msg.is-new{animation:msg-new 2.4s ease-out}
+@keyframes msg-new{from{box-shadow:0 0 0 3px var(--mint2)}to{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.msg.is-new{animation:none}}
 .msg{max-width:78%;padding:10px 14px;border-radius:14px;background:var(--sunk);border:1px solid var(--line2);align-self:flex-start}
 .msg.mine{align-self:flex-end;background:var(--mint);border-color:var(--mint2)}
 .composer{display:flex;flex-direction:column;gap:8px;align-items:flex-end;margin-top:4px}

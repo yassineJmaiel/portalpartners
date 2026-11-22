@@ -155,4 +155,38 @@ class PortalTest extends TestCase
     {
         $this->get('/health')->assertJsonStructure(['ok', 'portal', 'crm', 'failedJobsLastDay', 'demo']);
     }
+
+    public function test_an_open_conversation_learns_of_vsahhas_answer_without_a_reload(): void
+    {
+        $this->freezeTime();
+        $thread = ['key' => 'claim:CLM-1', 'subjectType' => 'claim', 'subjectId' => 'CLM-1', 'last' => ['from' => 'vsahha', 'body' => 'Hello', 'at' => iso_now()],
+            'messages' => [['id' => 'MSG-1', 'from' => 'vsahha', 'body' => 'Hello', 'at' => iso_now()]]];
+        Http::swap(new \Illuminate\Http\Client\Factory);   // the general fake of setUp would answer first
+        Http::fake(['crm.test/oauth/token' => Http::response(['access_token' => 'T', 'expires_in' => 3600]), 'crm.test/v1/messages*' => Http::response([$thread]), 'crm.test/*' => Http::response([])]);
+        $me = $this->signedInAs('admin@carthagemedical.tn', 'PRV-001');
+
+        /* the conversation is marked for the live redraw; the composer sits outside it */
+        $page = $me->get('/messages?t=claim:CLM-1')->assertOk()->assertSee('data-live-thread="claim:CLM-1"', false)
+            ->assertSee('data-msg="MSG-1"', false)->assertSee('data-live-threads', false)->assertSee('/js/live-thread.js', false)->getContent();
+        $this->assertMatchesRegularExpression('#data-live-thread="claim:CLM-1"[^>]*>.*?</div>\s*</div>\s*<form class="composer"#s', $page, 'the composer is not inside the redrawn block');
+
+        $sig = fn () => $me->withCredentials()->getJson('/live/messages')->assertOk()->json('sig');
+        $first = $sig();
+        $this->assertSame($first, $sig(), 'nothing new, the same fingerprint');
+
+        /* VSahha answers: the CRM's event reaches the portal by webhook, and the fingerprint moves */
+        [$raw, $h] = $this->signed(['id' => 'EVT-M1', 'type' => 'message.received', 'providerId' => 'PRV-001', 'at' => iso_now(), 'data' => ['subjectType' => 'claim', 'subjectId' => 'CLM-1', 'from' => 'vsahha']]);
+        $this->call('POST', '/webhooks/crm', [], [], [], $this->server($h), $raw)->assertOk();
+        $second = $sig();
+        $this->assertNotSame($first, $second);
+
+        /* another provider's message does not move it */
+        [$raw, $h] = $this->signed(['id' => 'EVT-M2', 'type' => 'message.received', 'providerId' => 'PRV-002', 'at' => iso_now(), 'data' => ['from' => 'vsahha']]);
+        $this->call('POST', '/webhooks/crm', [], [], [], $this->server($h), $raw)->assertOk();
+        $this->assertSame($second, $sig());
+
+        /* and every 30 seconds it moves anyway, in case a webhook was lost */
+        $this->travel(31)->seconds();
+        $this->assertNotSame($second, $sig());
+    }
 }
