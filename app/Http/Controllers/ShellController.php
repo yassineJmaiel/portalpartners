@@ -9,6 +9,7 @@ use App\Portal\Ctx;
 use App\Portal\Docs;
 use App\Portal\Files;
 use App\Portal\Lang;
+use App\Portal\Onboarding;
 use App\Portal\PortalError;
 use App\Portal\Vocab;
 use Illuminate\Http\Request;
@@ -226,6 +227,19 @@ class ShellController extends Controller
         }
         if (DB::table('webhook_inbox')->where('event_id', $e['id'])->exists()) {
             return response()->json(['ok' => true, 'duplicate' => true]);
+        }
+        if (($e['type'] ?? '') === 'provider.onboarded') {
+            /* the account and the inbox row together: if opening the account fails, the CRM retries */
+            $done = DB::transaction(function () use ($e, $raw) {
+                DB::table('webhook_inbox')->insert(['event_id' => $e['id'], 'type' => 'provider.onboarded', 'provider_id' => $e['providerId'] ?? null, 'received_at' => iso_now(), 'payload' => $raw]);
+
+                return Onboarding::provider($e);
+            });
+            if ($done['action'] === 'invited') {
+                Onboarding::sendInvite($done);
+            }
+
+            return response()->json(['ok' => true, 'onboarding' => $done['action']]);
         }
         DB::table('webhook_inbox')->insert(['event_id' => $e['id'], 'type' => (string) ($e['type'] ?? ''), 'provider_id' => $e['providerId'] ?? null, 'received_at' => iso_now(), 'payload' => $raw]);
         Alerts::raise($e, Alerts::notificationFor($e)); // bell, e-mail by preference, the provider's own systems

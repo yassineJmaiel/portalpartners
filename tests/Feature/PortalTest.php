@@ -105,6 +105,38 @@ class PortalTest extends TestCase
         $this->assertSame(0, DB::table('notifications')->where('org_id', 'ORG-GII')->count());
     }
 
+    public function test_a_provider_activated_in_the_crm_gets_an_account_and_a_link_to_choose_a_password(): void
+    {
+        $post = function (array $event) {
+            [$raw, $h] = $this->signed($event + ['at' => iso_now()]);
+
+            return $this->call('POST', '/webhooks/crm', [], [], [], $this->server($h), $raw)->assertOk();
+        };
+        $post(['id' => 'EVT-ON-1', 'type' => 'provider.onboarded', 'providerId' => 'PRV-900', 'data' => ['name' => 'Clinique Neuve', 'email' => 'Owner@Neuve.tn']])
+            ->assertJsonPath('onboarding', 'invited');
+
+        $org = DB::table('org_providers')->where('provider_id', 'PRV-900')->value('org_id');
+        $this->assertSame('Clinique Neuve', DB::table('organisations')->where('id', $org)->value('name'));
+        $user = DB::table('users')->where('email', 'owner@neuve.tn')->first();
+        $this->assertSame([$org, 'Provider Admin', 'Invited', null], [$user->org_id, $user->role, $user->status, $user->password_hash]);
+        $mail = DB::table('outbox')->where('recipient', 'owner@neuve.tn')->first();
+        $this->assertNotNull($mail, 'the invitation is e-mailed');
+        $this->assertTrue(preg_match('~/accept/([A-Za-z0-9_-]+)~', $mail->body, $m) === 1);
+        $this->assertStringNotContainsStringIgnoringCase('password:', $mail->body, 'no password travels');
+
+        $this->post("/accept/{$m[1]}", ['password' => 'Neuve-Clinique-2026!', 'password_confirmation' => 'Neuve-Clinique-2026!'])->assertRedirect('/login');
+        $this->assertSame('Active', DB::table('users')->where('id', $user->id)->value('status'));
+
+        $post(['id' => 'EVT-ON-1', 'type' => 'provider.onboarded', 'providerId' => 'PRV-900', 'data' => ['name' => 'Clinique Neuve', 'email' => 'owner@neuve.tn']])->assertJsonPath('duplicate', true);
+        $post(['id' => 'EVT-ON-2', 'type' => 'provider.onboarded', 'providerId' => 'PRV-900', 'data' => ['name' => 'Clinique Neuve', 'email' => 'x@neuve.tn']])->assertJsonPath('onboarding', 'exists');
+        $post(['id' => 'EVT-ON-3', 'type' => 'provider.onboarded', 'providerId' => 'PRV-901', 'data' => ['name' => 'Neuve Annexe', 'email' => 'owner@neuve.tn']])->assertJsonPath('onboarding', 'added');
+        $this->assertSame($org, DB::table('org_providers')->where('provider_id', 'PRV-901')->value('org_id'), 'the same address gets the second provider, not a second account');
+        $post(['id' => 'EVT-ON-4', 'type' => 'provider.onboarded', 'providerId' => 'PRV-902', 'data' => ['name' => 'Sans Email', 'email' => '']])->assertJsonPath('onboarding', 'no-email');
+        $this->assertSame(1, DB::table('users')->where('email', 'owner@neuve.tn')->count());
+        $this->assertSame(1, DB::table('outbox')->where('recipient', 'owner@neuve.tn')->count());
+        $this->assertFalse(DB::table('org_providers')->where('provider_id', 'PRV-902')->exists());
+    }
+
     private function server(array $headers): array
     {
         $out = [];
